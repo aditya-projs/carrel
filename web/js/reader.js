@@ -7,10 +7,12 @@ import { LV, NR } from './airleaf.js';
 import { NARC, STATIONS } from './block.js';
 import { BookLight } from './booklight.js';
 import { seedOf } from './years.js';
-import { END_OF_SKIN, END_TINT, dressOpenBook, lightUniforms, openBookMaterials } from './bookmats.js';
+import { dressOpenBook, END_OF_SKIN, END_TINT, fitPages, lightUniforms, openBookMaterials, pagesOn } from './bookmats.js';
 import { bindingKind, bindingMaps } from './binding.js';
 import { firstInside, leavesOf, moved, onRight, pageOf, pagesAt, spreadOf, startOf } from './leaves.js';
 import { FLAG, flagsOf, makeFlagMesh, flagMatrix, flagScreenBox, pickBox } from './markers.js';
+import { PageTextures } from './pagetex.js';
+import { Painter } from './painter.js';
 import { applyPaper } from './paper.js';
 import { InkLayer } from './ink.js';
 import { openBookPdf, renderQueue, readOutline } from './pdfdoc.js';
@@ -97,6 +99,7 @@ export class Reader {
     if (this.model) return;
     const { app } = this;
     this.model = new OpenBook(openBookMaterials(app.shared.edges));
+    this.carrier = new PageTextures(app.renderer, app.maxAniso);
     this.leafGroup = new THREE.Group();
     this.model.group.add(this.leafGroup);
     for (let i = 0; i < 3; i++) this.pool.push(new Leaf(app.shared.paper));
@@ -118,8 +121,18 @@ export class Reader {
     const { app } = this;
     const g = new THREE.Group();
     const leaf = this.pool[0];
-    for (const m of [leaf.restMat, leaf.airMat, ...Object.values(this.model.mats)]) g.add(new THREE.Mesh(leaf.geometry, m));
+    fitPages(app.shared.paper);
+    for (const m of [...leaf.restMat, ...leaf.airMat, ...Object.values(this.model.mats)]) g.add(new THREE.Mesh(leaf.geometry, m));
     await app.renderer.compileAsync(g, app.camera, app.scene).catch(() => {});
+  }
+
+  /** The same for a book on paper r, which may want more of the shader than the one before. */
+  async warmPaper(r) {
+    if (!this.model) return;
+    const { app } = this;
+    const g = new THREE.Group();
+    for (const m of pagesOn(app.shared.paper, r)) g.add(new THREE.Mesh(this.ends[0].geometry, m));
+    if (g.children.length) await app.renderer.compileAsync(g, app.camera, app.scene).catch(() => {});
   }
 
 
@@ -153,6 +166,7 @@ export class Reader {
     this.pages = new Map();
     this.doc = null;
     this.docs = []; // (a heavy scan's pages are unpacked by two: pages.js)
+    this.painters = []; // … or painted by others (painter.js)
     this.kept = null;
     this.heavy = false;
     const visit = (this.visit = {}); // this opening of a book: what comes back from an earlier one is dropped
@@ -211,14 +225,15 @@ export class Reader {
     Promise.all([store.getFile(this.meta.id), known])
       .then(([blob]) => {
         if (!blob) throw new Error('The PDF file for this book is missing.');
-        return blob.arrayBuffer();
+        return Promise.all([blob.arrayBuffer().then((buf) => openBookPdf(buf, this.meta)), Painter.hire(blob, this.meta)]);
       })
-      .then((buf) => openBookPdf(buf, this.meta))
-      .then((doc) => {
+      .then(([doc, painter]) => {
         if (!this.active || this.visit !== visit) {
           doc.destroy();
+          if (painter) painter.leave();
           return;
         }
+        if (painter) this.painters.push(painter);
         this.doc = doc;
         this.docs = [doc];
         this.readText(doc);
@@ -351,9 +366,12 @@ export class Reader {
     this.blankPaper.dispose();
     for (const rec of this.pages.values()) rec.tex && rec.tex.dispose();
     this.pages.clear();
+    this.carrier.clear();
     renderQueue.cancelWhere((j) => j.key.startsWith(this.meta.id + ':'));
     for (const doc of this.docs) doc.destroy();
+    for (const painter of this.painters) painter.leave();
     this.docs = [];
+    this.painters = [];
     this.doc = this.visit = null;
     this.dropThumbs();
     this.text = this.nums = null;
@@ -615,6 +633,7 @@ export class Reader {
   repaint() {
     this.flew = true;
     if (this.model) this.model.shade.on = true;
+    if (this.carrier) this.carrier.restore();
     if (!this.active) return;
     for (const rec of this.pages.values()) rec.tex && rec.tex.dispose();
     this.pages.clear();
@@ -628,6 +647,7 @@ export class Reader {
     this.placeLightFrame();
     this.rigNow();
     this.setTable();
+    fitPages(this.app.shared.paper);
     if (this.sheets.length || this.flew) this.model.fly(renderer, this.sheets);
     this.flew = this.sheets.length > 0;
     const g = this.model.group;

@@ -454,14 +454,16 @@ export class Delight {
     }
     if (!m) {
       const u = { ...leaf.u, mapFront: { value: null }, mapBack: { value: null }, inkFront: { value: this.blank }, inkBack: { value: this.blank } };
-      const materials = [false, true].map((air) => {
-        const mat = makePageMaterial(this.app.shared.paper, u, air);
+      // (a material for each face, resting and in the air, as the leaf itself has)
+      const [rest, air] = [false, true].map((up) => [false, true].map((back) => {
+        const mat = makePageMaterial(this.app.shared.paper, u, up, back);
         // (only just over its own leaf: a leaf landed on top of it, 4 units nearer, must hide it)
-        Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: air ? -1 : 0, polygonOffsetUnits: air ? -5 : -1 });
+        Object.assign(mat, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: up ? -1 : 0, polygonOffsetUnits: up ? -5 : -1 });
         mat.defines.NOTE = 1;
         return mat;
-      });
-      m = leaf.sticker = new THREE.Mesh(leaf.mesh.geometry, materials[0]);
+      }));
+      const materials = { rest, air };
+      m = leaf.sticker = new THREE.Mesh(leaf.mesh.geometry, materials.rest[0]);
       m.frustumCulled = false;
       m.userData = { u, materials };
       leaf.mesh.add(m);
@@ -469,7 +471,7 @@ export class Delight {
     const { u, materials } = m.userData;
     u.mapFront.value = front;
     u.mapBack.value = back;
-    m.material = materials[leaf.mesh.material === leaf.airMat ? 1 : 0];
+    m.material = leaf.mesh.material === leaf.airMat ? materials.air : materials.rest[leaf.mesh.material === leaf.restMat[1] ? 1 : 0];
     m.renderOrder = leaf.mesh.renderOrder;
     m.visible = true;
   }

@@ -13,7 +13,7 @@ export class CatalogueUI {
     this.pop('add-menu', false);
     C ||= await import('./catalogue.js');
     const c = (this.cat ||= { words: '', lib: null, lang: null, jobs: new Map() });
-    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="found"></div>', field('f-cat', 'Search free libraries', c.words));
+    const body = this.openPanel('catalogue', 'Catalogue', '<div class="strips"><div class="strip" data-k="lib" role="group" aria-label="Library"></div><div class="strip" data-k="lang" role="group" aria-label="Language" hidden></div></div><div class="found"></div>', field('f-cat', 'Search all free libraries', c.words));
     const input = $('f-cat');
     const box = body.querySelector('.found');
     const here = () => this.panelMode === 'catalogue' && body.contains(box);
@@ -63,16 +63,15 @@ export class CatalogueUI {
     const now = () => box.turn === turn && this.panelMode === 'catalogue';
     const words = c.words.trim();
     const { lib, lang } = c;
-    const live = (key) => C.LIBRARIES.find((l) => l.key === key).live;
     this.catStrips(lib, []);
     box.more = null;
-    if (!words && (!lib || live(lib))) {
+    if (!words && !lib) {
       // (nothing asked yet: the libraries themselves)
       box.rows = [];
-      box.innerHTML = lib ? '' : `<ul class="rows">${C.LIBRARIES.map((l) => `<li><button type="button" data-lib="${l.key}"><span class="w">${esc(l.name)}</span>${ICON.right}</button></li>`).join('')}</ul>`;
+      box.innerHTML = `<ul class="rows">${C.LIBRARIES.map((l) => `<li><button type="button" data-lib="${l.key}"><span class="w">${esc(l.name)}</span>${ICON.right}</button></li>`).join('')}</ul>`;
       return;
     }
-    const online = { archive: C.searchArchive, wikisource: C.searchWiki };
+    const online = { archive: C.searchArchive, wikisource: C.searchWiki, wikibooks: C.searchWikibooks, wikiversity: C.searchWikiversity, zenodo: C.searchZenodo };
     box.setAttribute('aria-busy', 'true');
     if (lib) {
       // one library, all of it
@@ -86,7 +85,7 @@ export class CatalogueUI {
         if (busy || from >= total) return;
         busy = true;
         try {
-          const many = lib === 'archive' ? 25 : PAGE;
+          const many = lib === 'archive' || lib === 'zenodo' ? 25 : PAGE;
           const r = online[lib] ? await online[lib]({ words, lang, from, many, signal }) : await C.search({ words, lib, lang, from, many });
           if (!now()) return;
           if (!from) box.replaceChildren(list);
@@ -126,14 +125,14 @@ export class CatalogueUI {
     for (const g of own.groups || []) show(g.lib, g);
     this.catStrips(null, own.langs || []);
     let failed = 0;
-    await Promise.all(Object.entries(online).map(([key, fn]) => fn({ words, lang, from: 0, many: key === 'archive' ? 25 : 12, signal }).then((r) => show(key, { total: r.total, rows: r.rows.slice(0, 4) })).catch((e) => e.name !== 'AbortError' && failed++)));
+    await Promise.all(Object.entries(online).map(([key, fn]) => fn({ words, lang, from: 0, many: key === 'archive' || key === 'zenodo' ? 25 : 12, signal }).then((r) => show(key, { total: r.total, rows: r.rows.slice(0, 4) })).catch((e) => e.name !== 'AbortError' && failed++)));
     if (!now()) return;
     box.removeAttribute('aria-busy');
     if (!part.size) box.innerHTML = this.catNone(failed > 1);
   }
 
   catNone(lost = false) {
-    return `<p class="none">${lost ? 'No connection' : 'Nothing found'}</p>`;
+    return `<p class="none">${lost ? 'No connection' : this.cat.words.trim() ? 'Nothing found' : 'Type to search'}</p>`;
   }
 
   catCount(n) {
@@ -149,7 +148,7 @@ export class CatalogueUI {
     this.catCount(0);
     a.hidden = !c.words.trim() && !lib;
     const chip = (v, on, text) => `<button type="button" data-v="${v}" aria-pressed="${on}">${esc(text)}</button>`;
-    const libs = C.LIBRARIES.map((l) => chip(l.key, l.key === lib, l.name)).join('');
+    const libs = chip('', !lib, 'All') + C.LIBRARIES.map((l) => chip(l.key, l.key === lib, l.name)).join('');
     if (a.dataset.now !== `${lib}`) (a.innerHTML = libs), (a.dataset.now = `${lib}`), a.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
     const some = langs.slice(0, 14);
     if (c.lang && !some.some(([l]) => l === c.lang)) some.unshift([c.lang, 0]);

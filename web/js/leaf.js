@@ -2,8 +2,12 @@
 // is its paper). The reader keeps a few and hands them out to whichever leaves can be seen.
 
 import { LeafMesh } from './airleaf.js';
-import { blankWhite, clearInk, leafUniforms, makePageMaterial } from './bookmats.js';
+import { blankWhite, clearInk, leafUniforms, makePageMaterials } from './bookmats.js';
 import { BEND_FULL, CLEAN } from './years.js';
+
+// Whatever covers other things is drawn before them: leaves in the air, then the pages, then the block and the boards
+// (0). What is hidden then costs nothing; the other way round a big screen would draw nearly everything twice.
+const PAGE = -20;
 
 /** How far off a sheet was laid (−1 … 1, mostly little): the same for a leaf every time. */
 function off(k, n) {
@@ -18,7 +22,8 @@ function off(k, n) {
 export class Leaf extends LeafMesh {
   constructor(paper) {
     const u = leafUniforms();
-    super(makePageMaterial(paper, u), makePageMaterial(paper, u, true));
+    const { rest, air } = makePageMaterials(paper, u);
+    super(rest, air);
     this.u = u;
     this.paper = paper;
     this.past = null; // what years and hands left on it (years.js), if anything
@@ -66,8 +71,7 @@ export class Leaf extends LeafMesh {
     if (key === this.key) return;
     this.key = key;
     this.side = sd;
-    this.u.side.value = sd;
-    this.mesh.renderOrder = 0;
+    this.mesh.renderOrder = PAGE;
     this.lie(rest, sd, H);
   }
 
@@ -76,8 +80,7 @@ export class Leaf extends LeafMesh {
     if (rest.key === this.key) return;
     this.key = rest.key;
     this.side = sd;
-    this.u.side.value = sd;
-    this.mesh.renderOrder = 0;
+    this.mesh.renderOrder = PAGE;
     this.paste(rest, sd, H, over);
   }
 
@@ -86,6 +89,6 @@ export class Leaf extends LeafMesh {
     this.key = '';
     this.side = -1;
     this.u.chart.value = 2 + 2 * chart;
-    this.mesh.renderOrder = 1 + order;
+    this.mesh.renderOrder = PAGE - 1 - order;
   }
 }

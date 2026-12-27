@@ -16,6 +16,9 @@ export const LIBRARIES = [
   { key: 'archive', name: 'Internet Archive', live: true },
   { key: 'standard', name: 'Standard Ebooks' },
   { key: 'wikisource', name: 'Wikisource', live: true },
+  { key: 'wikibooks', name: 'Wikibooks', live: true },
+  { key: 'wikiversity', name: 'Wikiversity', live: true },
+  { key: 'zenodo', name: 'Zenodo papers', live: true },
   { key: 'idealism', name: 'Idealism Edition' },
   { key: 'perseus', name: 'Perseus' },
   { key: 'greeklibrary', name: 'The Greek Library' },
@@ -60,10 +63,10 @@ const first = (x) => (Array.isArray(x) ? x[0] : x) || '';
 /** Scans of old books in the Internet Archive, those that may be read without borrowing them. */
 export async function searchArchive({ words, lang, from = 0, many = 25, signal }) {
   const all = words.normalize('NFC').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
-  if (!all.length) return { total: 0, rows: [] };
-  const q = `${all.map((w) => `(title:(${w}) OR creator:(${w}))`).join(' AND ')} AND mediatype:texts AND format:(PDF) AND NOT collection:(inlibrary OR printdisabled OR gutenberg OR lendinglibrary) AND NOT access-restricted-item:true${lang && CODES[lang] ? ` AND language:(${CODES[lang].split(/ (?=(?:[^"]*"[^"]*")*[^"]*$)/).join(' OR ')})` : ''}`;
+  const asked = all.length ? all.map((w) => `(title:(${w}) OR creator:(${w}))`).join(' AND ') : 'collection:(americana OR toronto)';
+  const q = `${asked} AND mediatype:texts AND format:(PDF) AND NOT collection:(inlibrary OR printdisabled OR gutenberg OR lendinglibrary) AND NOT access-restricted-item:true${lang && CODES[lang] ? ` AND language:(${CODES[lang].split(/ (?=(?:[^"]*"[^"]*")*[^"]*$)/).join(' OR ')})` : ''}`;
   const u = new URL('https://archive.org/advancedsearch.php');
-  u.search = new URLSearchParams([['q', q], ...['identifier', 'title', 'creator', 'year', 'language', 'volume', 'imagecount'].map((f) => ['fl[]', f]), ['rows', many], ['page', Math.floor(from / many) + 1], ['output', 'json']]);
+  u.search = new URLSearchParams([['q', q], ...['identifier', 'title', 'creator', 'year', 'language', 'volume', 'imagecount'].map((f) => ['fl[]', f]), ['rows', many], ['page', Math.floor(from / many) + 1], ['output', 'json'], ...(all.length ? [] : [['sort[]', 'downloads desc']])]);
   const { response } = await json(u, signal);
   return {
     total: response.numFound,
@@ -71,6 +74,23 @@ export async function searchArchive({ words, lang, from = 0, many = 25, signal }
   };
 }
 export const searchWiki = wikiSearch;
+export const searchWikibooks = (o) => wikiSearch(o, 'wikibooks');
+export const searchWikiversity = (o) => wikiSearch(o, 'wikiversity');
+
+/** Open research papers and reports on Zenodo: those that come as a PDF. */
+export async function searchZenodo({ words, from = 0, many = 25, signal }) {
+  const u = new URL('https://zenodo.org/api/records');
+  const q = words.normalize('NFC').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean).join(' AND ');
+  u.search = new URLSearchParams({ q, type: 'publication', size: String(many), page: String(Math.floor(from / many) + 1), ...(!q && { sort: 'mostviewed' }) });
+  const { hits } = await json(u, signal);
+  const rows = hits.hits.flatMap((h) => {
+    const file = (h.files || []).find((f) => /\.pdf$/i.test(f.key));
+    if (!file) return [];
+    const m = h.metadata;
+    return [{ lib: 'zenodo', title: m.title, author: m.creators?.[0]?.name.replace(/^([^,]+), (.+)$/, '$2 $1') || '', lang: codeOf(m.language), key: `${h.id}/${file.key}`, more: '', year: (m.publication_date || '').slice(0, 4) }];
+  });
+  return { total: Math.min(hits.total, 10000), rows };
+}
 
 // ------------------------------------------------------------------ fetching
 async function json(url, signal) {
@@ -196,6 +216,13 @@ const FETCH = {
   },
   async wikisource(row, o) {
     return new File([await wikiBook(row, o)], nameFor(row, '.epub'));
+  },
+  wikibooks: (row, o) => FETCH.wikisource(row, o),
+  wikiversity: (row, o) => FETCH.wikisource(row, o),
+  async zenodo(row, o) {
+    const [id, ...name] = row.key.split('/');
+    const b = await take(`https://zenodo.org/api/records/${enc(id)}/files/${enc(name.join('/'))}/content`, { ...o, type: 'application/pdf' });
+    return new File([b], nameFor(row, '.pdf'), { type: 'application/pdf' });
   },
 };
 

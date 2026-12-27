@@ -66,15 +66,22 @@ function ink(ctx, job) {
   };
 }
 
+/** A canvas, on the page or in a worker (which has no page). */
+export function makeCanvas(w, h) {
+  if (typeof document === 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
 /** The canvases pdf.js makes for itself while it draws (a page with see-through parts is put together from several). */
 export class Sheets {
   constructor() {
     this.job = null;
   }
   create(width, height) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    const canvas = makeCanvas(width, height);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     if (this.job) ink(context, this.job);
     return { canvas, context };

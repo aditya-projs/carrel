@@ -825,8 +825,11 @@ class App {
     // its paper's maps, ready by the time it opens: once you've rested on it a moment (not for every book scrolled
     // past, nor at launch)
     clearTimeout(this.paperPrepT);
-    const type = this.paperFor(entry.meta).type;
-    this.paperPrepT = setTimeout(() => this.shared.paper.prepare(type), 2500);
+    this.paperPrepT = setTimeout(() => {
+      const paper = this.paperFor(entry.meta);
+      this.shared.paper.prepare(paper.type);
+      this.reader.warmPaper(paper);
+    }, 2500);
     if (this.theme === 'color') this.setTheme(entry.look);
   }
 
@@ -1736,6 +1739,7 @@ class App {
       this.dirty--;
       this.draw();
     }
+    if (this.reader.isOpen) this.reader.carrier.step(busy);
   }
 
   /** The books upside down under the floor, fading away. Leaves autoClear off, for the books themselves to go on top. */
