@@ -19,6 +19,8 @@ export const LIBRARIES = [
   { key: 'wikibooks', name: 'Wikibooks', live: true },
   { key: 'wikiversity', name: 'Wikiversity', live: true },
   { key: 'zenodo', name: 'Zenodo papers', live: true },
+  { key: 'arxiv', name: 'arXiv papers', live: true },
+  { key: 'openstax', name: 'OpenStax textbooks', live: true },
   { key: 'idealism', name: 'Idealism Edition' },
   { key: 'perseus', name: 'Perseus' },
   { key: 'greeklibrary', name: 'The Greek Library' },
@@ -76,6 +78,29 @@ export async function searchArchive({ words, lang, from = 0, many = 25, signal }
 export const searchWiki = wikiSearch;
 export const searchWikibooks = (o) => wikiSearch(o, 'wikibooks');
 export const searchWikiversity = (o) => wikiSearch(o, 'wikiversity');
+
+/** arXiv, asked through DataCite (which registers its papers): arXiv's own search can't be asked from inside an app. */
+export async function searchArxiv({ words, from = 0, many = 25, signal }) {
+  const all = words.normalize('NFC').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);
+  const u = new URL('https://api.datacite.org/dois');
+  u.search = new URLSearchParams({ 'client-id': 'arxiv.content', 'page[size]': String(many), 'page[number]': String(Math.floor(from / many) + 1), ...(all.length ? { query: all.map((w) => `(titles.title:"${w}" OR creators.name:"${w}")`).join(' AND ') } : { sort: '-created' }) });
+  const d = await json(u, signal);
+  const rows = d.data.flatMap(({ attributes: a }) => {
+    const id = a.doi.match(/arxiv\.(.+)$/i)?.[1];
+    return id ? [{ lib: 'arxiv', title: a.titles[0].title.replace(/\s+/g, ' '), author: a.creators[0]?.name.replace(/^([^,]+), (.+)$/, '$2 $1') || '', lang: '', key: id, more: '', year: a.publicationYear }] : [];
+  });
+  return { total: Math.min(d.meta.total, 10000), rows };
+}
+
+/** OpenStax's free college textbooks: a short list, fetched once and searched here. */
+let openstax = null;
+export async function searchOpenstax({ words, from = 0, signal }) {
+  if (from) return { total: 0, rows: [] };
+  openstax ||= (await json('https://openstax.org/apps/cms/api/v2/pages/?type=books.Book&fields=title,high_resolution_pdf_url&limit=250', signal)).items.filter((b) => b.high_resolution_pdf_url);
+  const all = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = openstax.filter((b) => all.every((w) => b.title.toLowerCase().includes(w))).sort((a, b) => a.title.localeCompare(b.title)).map((b) => ({ lib: 'openstax', title: b.title, author: 'OpenStax', lang: '', key: b.high_resolution_pdf_url, more: '' }));
+  return { total: rows.length, rows };
+}
 
 /** Open research papers and reports on Zenodo: those that come as a PDF. */
 export async function searchZenodo({ words, from = 0, many = 25, signal }) {
@@ -219,6 +244,14 @@ const FETCH = {
   },
   wikibooks: (row, o) => FETCH.wikisource(row, o),
   wikiversity: (row, o) => FETCH.wikisource(row, o),
+  async arxiv(row, o) {
+    return new File([await take(`https://arxiv.org/pdf/${path(row.key)}`, { ...o, type: 'application/pdf' })], nameFor(row, '.pdf'), { type: 'application/pdf' });
+  },
+  async openstax(row, o) {
+    // (the address comes from their list: only their own file host is followed)
+    if (!row.key.startsWith('https://assets.openstax.org/')) throw Object.assign(new Error('404'), { status: 404 });
+    return new File([await take(row.key, { ...o, type: 'application/pdf' })], nameFor(row, '.pdf'), { type: 'application/pdf' });
+  },
   async zenodo(row, o) {
     const [id, ...name] = row.key.split('/');
     const b = await take(`https://zenodo.org/api/records/${enc(id)}/files/${enc(name.join('/'))}/content`, { ...o, type: 'application/pdf' });

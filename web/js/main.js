@@ -1840,14 +1840,3 @@ app.init().catch((err) => {
   document.body.insertAdjacentHTML('beforeend', `<p style="position:fixed;left:16px;bottom:60px;font:12px monospace">Could not start: ${String(err.message || err)}</p>`);
 });
 
-// Offline support. Service workers need a secure context (https:// or localhost); add ?dev to the URL
-// while editing the app so a cached copy never shadows your changes.
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  if (!new URLSearchParams(location.search).has('dev')) navigator.serviceWorker.register('sw.js').catch(() => {});
-  else
-    // ?dev: let go of a worker registered on an earlier visit, so its cache can't serve old files
-    navigator.serviceWorker
-      .getRegistrations()
-      .then((regs) => regs.forEach((r) => r.unregister()))
-      .catch(() => {});
-}

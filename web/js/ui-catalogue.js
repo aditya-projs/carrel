@@ -71,7 +71,7 @@ export class CatalogueUI {
       box.innerHTML = `<ul class="rows">${C.LIBRARIES.map((l) => `<li><button type="button" data-lib="${l.key}"><span class="w">${esc(l.name)}</span>${ICON.right}</button></li>`).join('')}</ul>`;
       return;
     }
-    const online = { archive: C.searchArchive, wikisource: C.searchWiki, wikibooks: C.searchWikibooks, wikiversity: C.searchWikiversity, zenodo: C.searchZenodo };
+    const online = { archive: C.searchArchive, wikisource: C.searchWiki, wikibooks: C.searchWikibooks, wikiversity: C.searchWikiversity, zenodo: C.searchZenodo, arxiv: C.searchArxiv, openstax: C.searchOpenstax };
     box.setAttribute('aria-busy', 'true');
     if (lib) {
       // one library, all of it
