@@ -1,0 +1,27 @@
+/* Apple's own Liquid Glass (WebKit draws it). Clear on the bars, regular where there is text to read. */
+html body #bar .cap, html body[data-mode='reading'] #bar-name, html body #finder, html body #tray::before, html body #tray-mini, html body .welcome, html body #toast {
+  -apple-visual-effect: -apple-system-glass-material-clear;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html body #tray { background: transparent !important; box-shadow: none !important; }
+html body #tray::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
+html body .pop, html body #panel, html body #picked {
+  -apple-visual-effect: -apple-system-glass-material;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* The welcome: the clearest glass, on the card and on each button. */
+html body #empty .hello, html body #empty .hello button {
+  -apple-visual-effect: -apple-system-glass-material-clear;
+  background: transparent !important;
+}
+html body #empty .hello #empty-add { background: rgb(178 58 46 / 0.6) !important; }
+/* (the glass is as big as all the box draws: a shadow or blur of our own swells it past the box) */
+html body #empty .hello, html body #empty .hello button, html body #empty .hello button:hover, html body #empty .hello button:active {
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+  border-color: transparent !important;
+}

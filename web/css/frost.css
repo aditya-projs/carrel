@@ -1,0 +1,12 @@
+/* Frosted glass for Windows and Linux, where Apple's Liquid Glass is not to be had. */
+html body #bar .cap, html body #finder, html body #tray, html body #tray-mini, html body .welcome, html body #toast,
+html body .pop, html body #panel, html body #picked, html body #empty .hello {
+  background: color-mix(in srgb, var(--panel) 66%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+  border: 1px solid rgb(255 255 255 / 0.18);
+}
+/* (where blur is not drawn, stay solid enough to read) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html body #bar .cap, html body #tray, html body .pop, html body #panel, html body #picked, html body #empty .hello { background: var(--panel); }
+}
